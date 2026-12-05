@@ -79,11 +79,23 @@ func isDirWritable(target string) bool {
 }
 
 // CopyIfNotExist copies source to target only when target is absent.
+// If target is a symlink (even to the correct source), it is removed and a real copy is made.
 func (sm *SymlinkManager) CopyIfNotExist(target, source string, opts types.ApplyOptions) error {
 	info, err := os.Lstat(target)
 	if err == nil {
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("target exists as symlink: %s", target)
+			// Symlink must be replaced with a real copy
+			if opts.DryRun {
+				fmt.Printf("[DRY-RUN] Would remove symlink: %s\n", target)
+			} else {
+				if err := os.Remove(target); err != nil {
+					return fmt.Errorf("failed to remove symlink %s: %w", target, err)
+				}
+				if sm.verbose {
+					fmt.Printf("[REMOVE] symlink %s\n", target)
+				}
+			}
+			return sm.CopyPath(target, source, true, opts)
 		}
 		if sm.verbose {
 			fmt.Printf("[SKIP] Already exists: %s\n", target)

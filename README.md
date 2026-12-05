@@ -4,8 +4,8 @@
 
 ## 特性
 
-- **多层覆盖**: 支持 share（低优先级）和主机特定（高优先级）配置覆盖
-- **自动发现**: 根据 hostname 自动发现配置目录
+- **Share Group**: 每层配置是一个 group，group 在 `groups.json` 里声明成员节点；同一节点可以属于任意多个 group，按声明顺序覆盖
+- **自动发现**: 根据 hostname 找到该节点所属的 group 层
 - **文件夹级 Link**: 可配置整个文件夹作为单个 symlink，而非逐个文件
 - **Copy Base**: 支持只在目标不存在时复制 seed config，适合会被工具本地改写的配置
 - **启动迁移**: 自动备份并迁移旧 `.cdm.conf.json` 元配置到当前 schema
@@ -50,20 +50,38 @@ go install ./cmd/cdm
 
 ```
 $CDM_BASE/
-├── share/                    # 通用配置（低优先级）
+├── groups.json               # 声明每个 group 包含哪些节点
+├── share/                    # group: 所有节点（声明顺序在前，优先级低）
 │   ├── home/                 # 链接到 $HOME 的文件
 │   │   ├── .bashrc
-│   │   ├── .zshrc
 │   │   └── .config/
 │   │       └── starship.toml
-│   ├── root/                 # 链接到 / 的文件（需要 sudo）
-│   │   └── etc/
-│   │       └── hosts
-└── <hostname>/               # 主机特定配置（高优先级）
+│   └── root/                 # 链接到 / 的文件（需要 sudo）
+│       └── etc/
+│           └── hosts
+├── linux/                    # group: 只给 Linux 节点
+│   └── home/
+│       └── .config/
+└── air/                      # group: 只给 air（声明顺序在后，优先级高）
     ├── home/
     │   └── .zshrc           # 覆盖 share/home/.zshrc
     └── root/
 ```
+
+`groups.json`：
+
+```json
+{
+  "version": "1.0.0",
+  "groups": [
+    {"name": "share", "nodes": ["air", "k2", "kaka", "k80", "bhk"]},
+    {"name": "linux", "nodes": ["k2", "kaka", "bhk"]},
+    {"name": "air",   "nodes": ["air"]}
+  ]
+}
+```
+
+group 名就是目录名；节点属于多个 group 时，按数组顺序叠加，后面的覆盖前面的。没有 `groups.json` 时回退到旧的 `share` + `<hostname>` 两层发现。
 
 ### 2. 设置环境变量
 
@@ -74,11 +92,11 @@ export CDM_BASE=/path/to/your/configs
 ### 3. 生成计划
 
 ```bash
-# 自动发现（使用 $CDM_BASE/share 和 $CDM_BASE/<hostname>）
+# 自动发现（读取 $CDM_BASE/groups.json，取本节点所属的 group 层）
 cdm plan
 
 # 或显式指定路径
-cdm plan /path/to/share /path/to/hostname
+cdm plan /path/to/share /path/to/linux /path/to/hostname
 ```
 
 ### 4. 应用计划
@@ -203,10 +221,12 @@ cdm plan ./share ./myhost
 
 ### 自动发现
 
-如果未指定路径且设置了 `CDM_BASE`：
+如果未指定路径且设置了 `CDM_BASE`，CDM 读取 `$CDM_BASE/groups.json`：
 
-1. `$CDM_BASE/share`（通用配置，低优先级）
-2. `$CDM_BASE/<hostname>`（主机特定配置，高优先级）
+1. 找出所有 `nodes` 包含当前 hostname 的 group
+2. 按 group 在数组中的顺序，把 `$CDM_BASE/<group>` 作为一层，后面的覆盖前面的
+
+节点不属于任何 group、或 group 目录不存在时会直接报错，避免 hostname 变更或拼写错误导致静默部署空配置。没有 `groups.json` 时回退到 `$CDM_BASE/share` + `$CDM_BASE/<hostname>`。
 
 ### 配置文件 (`.cdm.conf.json`)
 

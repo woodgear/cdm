@@ -10,6 +10,7 @@ import (
 
 	"github.com/woodgear/cdm/internal/apply"
 	"github.com/woodgear/cdm/internal/check"
+	"github.com/woodgear/cdm/internal/config"
 	"github.com/woodgear/cdm/internal/plan"
 	"github.com/woodgear/cdm/internal/repo"
 	"github.com/woodgear/cdm/pkg/types"
@@ -60,9 +61,10 @@ Source directories may contain 'home/' and/or 'root/' subdirectories:
 
 Files referenced by copy tasks are excluded from default link scanning.
 
-If no paths are specified and CDM_BASE is set, paths are auto-discovered:
-  - $CDM_BASE/share (common config, low priority)
-  - $CDM_BASE/<hostname> (host-specific config, high priority)`,
+If no paths are specified and CDM_BASE is set, layers are auto-discovered from
+$CDM_BASE/groups.json: every group that lists this hostname contributes
+$CDM_BASE/<group> in manifest order (later groups override earlier ones).
+Without groups.json, discovery falls back to $CDM_BASE/share and $CDM_BASE/<hostname>.`,
 	RunE: runPlan,
 }
 
@@ -92,9 +94,10 @@ var checkCmd = &cobra.Command{
 	Short: "Check task status",
 	Long: `Check if all tasks are correctly applied.
 
-If no paths are specified and CDM_BASE is set, paths are auto-discovered:
-  - $CDM_BASE/share (common config, low priority)
-  - $CDM_BASE/<hostname> (host-specific config, high priority)
+If no paths are specified and CDM_BASE is set, layers are auto-discovered from
+$CDM_BASE/groups.json: every group that lists this hostname contributes
+$CDM_BASE/<group> in manifest order (later groups override earlier ones).
+Without groups.json, discovery falls back to $CDM_BASE/share and $CDM_BASE/<hostname>.
 
 Exit codes:
   0 - All tasks OK
@@ -217,6 +220,22 @@ func getAutoDiscoverPaths() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get hostname: %w", err)
 	}
+
+	groups, err := config.LoadGroups(cdmBase)
+	if err != nil {
+		return nil, err
+	}
+
+	if groups != nil {
+		paths, err := groups.PathsFor(cdmBase, hostname)
+		if err != nil {
+			return nil, err
+		}
+		return paths, nil
+	}
+
+	fmt.Fprintf(os.Stderr, "[WARN] %s not found in %s; falling back to share + %s discovery\n",
+		config.GroupsFileName, cdmBase, hostname)
 
 	sharePath := filepath.Join(cdmBase, "share")
 	hostnamePath := filepath.Join(cdmBase, hostname)
