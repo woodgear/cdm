@@ -58,3 +58,80 @@ func TestPathMatchesOrContainsUsesPathBoundary(t *testing.T) {
 		t.Fatal("expected sibling prefix to not match")
 	}
 }
+
+func TestGenerateLinkSetsExpandsIntoEveryRoot(t *testing.T) {
+	sourceRoot := t.TempDir()
+	for _, name := range []string{"cong/alpha", "coding/@vendor/beta"} {
+		if err := os.MkdirAll(filepath.Join(sourceRoot, name), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	targetA := t.TempDir()
+	targetB := t.TempDir()
+
+	config := `{
+  "linkSets": [
+    {
+      "sourceRoot": "` + sourceRoot + `",
+      "targetRoots": ["` + targetA + `", "` + targetB + `"],
+      "entries": ["cong/alpha", "coding/@vendor/beta"]
+    }
+  ]
+}`
+	if err := os.WriteFile(filepath.Join(sourceRoot, ".cdm.conf.json"), []byte(config), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := NewGenerator(false).Generate([]string{sourceRoot})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if p.Stats.Total != 4 || p.Stats.Link != 4 {
+		t.Fatalf("unexpected stats: %+v", p.Stats)
+	}
+
+	want := map[string]string{
+		filepath.Join(targetA, "alpha"): filepath.Join(sourceRoot, "cong/alpha"),
+		filepath.Join(targetA, "beta"):  filepath.Join(sourceRoot, "coding/@vendor/beta"),
+		filepath.Join(targetB, "alpha"): filepath.Join(sourceRoot, "cong/alpha"),
+		filepath.Join(targetB, "beta"):  filepath.Join(sourceRoot, "coding/@vendor/beta"),
+	}
+	if len(p.Tasks) != len(want) {
+		t.Fatalf("expected %d tasks, got %d", len(want), len(p.Tasks))
+	}
+	for _, task := range p.Tasks {
+		src, ok := want[task.Target]
+		if !ok {
+			t.Fatalf("unexpected target %s", task.Target)
+		}
+		if task.Source != src {
+			t.Fatalf("target %s source = %s, want %s", task.Target, task.Source, src)
+		}
+		if task.Action != types.ActionLink {
+			t.Fatalf("target %s action = %s, want link", task.Target, task.Action)
+		}
+	}
+}
+
+func TestGenerateLinkSetsMissingEntryFails(t *testing.T) {
+	sourceRoot := t.TempDir()
+	target := t.TempDir()
+	config := `{
+  "linkSets": [
+    {
+      "sourceRoot": "` + sourceRoot + `",
+      "targetRoots": ["` + target + `"],
+      "entries": ["missing-skill"]
+    }
+  ]
+}`
+	if err := os.WriteFile(filepath.Join(sourceRoot, ".cdm.conf.json"), []byte(config), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := NewGenerator(false).Generate([]string{sourceRoot})
+	if err == nil {
+		t.Fatal("expected error for missing link set entry")
+	}
+}

@@ -297,6 +297,12 @@ func (g *Generator) Generate(sourcePaths []string) (*types.Plan, error) {
 		return nil, err
 	}
 	entries = append(entries, externalEntries...)
+
+	linkSetEntries, err := g.collectLinkSets(configs)
+	if err != nil {
+		return nil, err
+	}
+	entries = append(entries, linkSetEntries...)
 	entries = append(entries, copyEntries...)
 	sortEntries(entries)
 
@@ -472,6 +478,57 @@ func (g *Generator) collectExternalLinks(configs map[string]*types.Config) ([]ty
 
 			if g.verbose {
 				fmt.Printf("[EXTERNAL_MAPPING] %s -> %s\n", targetExpanded, sourceExpanded)
+			}
+		}
+	}
+
+	return entries, nil
+}
+
+// collectLinkSets expands each link set into one link per entry per target root.
+func (g *Generator) collectLinkSets(configs map[string]*types.Config) ([]types.FileEntry, error) {
+	var entries []types.FileEntry
+
+	for _, srcPath := range sortedConfigPaths(configs) {
+		cfg := configs[srcPath]
+		for _, set := range cfg.LinkSets {
+			sourceRoot, err := fs.ExpandPath(set.SourceRoot)
+			if err != nil {
+				return nil, fmt.Errorf("failed to expand linkSet sourceRoot %s: %w", set.SourceRoot, err)
+			}
+
+			targetRoots := make([]string, 0, len(set.TargetRoots))
+			for _, root := range set.TargetRoots {
+				expanded, err := fs.ExpandPath(root)
+				if err != nil {
+					return nil, fmt.Errorf("failed to expand linkSet targetRoot %s: %w", root, err)
+				}
+				targetRoots = append(targetRoots, expanded)
+			}
+
+			for _, entry := range set.Entries {
+				source := filepath.Join(sourceRoot, entry)
+				if _, err := os.Stat(source); err != nil {
+					if os.IsNotExist(err) {
+						return nil, fmt.Errorf("linkSet entry %q under %s: source not found: %s", entry, srcPath, source)
+					}
+					return nil, fmt.Errorf("linkSet entry %q under %s: failed to stat %s: %w", entry, srcPath, source, err)
+				}
+
+				name := filepath.Base(entry)
+				for _, root := range targetRoots {
+					target := filepath.Join(root, name)
+					entries = append(entries, types.FileEntry{
+						Source:     source,
+						Target:     target,
+						SourcePath: srcPath,
+						Action:     types.ActionLink,
+						Reason:     "link set",
+					})
+					if g.verbose {
+						fmt.Printf("[LINK_SET] %s -> %s\n", target, source)
+					}
+				}
 			}
 		}
 	}

@@ -12,6 +12,7 @@ type Config struct {
 	Copy           []PathMapping `json:"copy,omitempty"`
 	Exclude        []string      `json:"exclude,omitempty"`
 	LinkFolders    []string      `json:"linkFolders,omitempty"` // Directories to link as a whole (relative to this config's location)
+	LinkSets       []LinkSet     `json:"linkSets,omitempty"`
 	Hooks          *Hooks        `json:"hooks,omitempty"`
 	Repos          []RepoConfig  `json:"repos,omitempty"` // Git repositories to manage
 }
@@ -20,6 +21,14 @@ type Config struct {
 type PathMapping struct {
 	Source string `json:"source"`
 	Target string `json:"target"`
+}
+
+// LinkSet links each entry under sourceRoot into every target root, using the
+// entry's base name as the link name (e.g. it installs skills flat).
+type LinkSet struct {
+	SourceRoot  string   `json:"sourceRoot"`
+	TargetRoots []string `json:"targetRoots"`
+	Entries     []string `json:"entries"`
 }
 
 // Hooks defines commands to run before and after applying

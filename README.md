@@ -7,6 +7,7 @@
 - **Share Group**: 每层配置是一个 group，group 在 `groups.json` 里声明成员节点；同一节点可以属于任意多个 group，按声明顺序覆盖
 - **自动发现**: 根据 hostname 找到该节点所属的 group 层
 - **文件夹级 Link**: 可配置整个文件夹作为单个 symlink，而非逐个文件
+- **Link Set**: 一个 sourceRoot + 多个 targetRoots + entries，把同一批条目一次扇出到多个根目录
 - **Copy Base**: 支持只在目标不存在时复制 seed config，适合会被工具本地改写的配置
 - **启动迁移**: 自动备份并迁移旧 `.cdm.conf.json` 元配置到当前 schema
 - **子目录配置**: 配置文件可放在任意子目录，灵活管理
@@ -289,6 +290,36 @@ cdm plan ./share ./myhost
 **配置位置：**
 - 放在源目录根目录：`linkFolders` 路径相对于根目录
 - 放在子目录：`linkFolders` 路径相对于该子目录
+
+#### linkSets - 一对多链接
+
+把 sourceRoot 下的一批条目，按 basename 链接到每个目标根目录。适合同一份配置要装到多个工具目录的场景，例如把 skill 同时装进多个 agent 的 skills 目录：
+
+```json
+{
+  "linkSets": [
+    {
+      "sourceRoot": "~/sm/pv/gnote/skills",
+      "targetRoots": [
+        "~/.agents/skills",
+        "~/.claude/skills",
+        "~/.codex/skills"
+      ],
+      "entries": [
+        "cong/cong-review",
+        "coding/@mattpocock/grilling"
+      ]
+    }
+  ]
+}
+```
+
+上面会生成 2 × 3 = 6 条链接：`<targetRoot>/cong-review` → `~/sm/pv/gnote/skills/cong/cong-review`，`<targetRoot>/grilling` → `.../coding/@mattpocock/grilling`。
+
+- `sourceRoot`、`targetRoots` 必须是绝对路径或 `~` 开头
+- `entries` 相对 `sourceRoot`，不能越出 sourceRoot；按 basename 扁平安装（skill 发现只认一层目录）
+- 同一组内 basename 不能重复；source 不存在会直接报错，避免拼写错误静默漏装
+- 多个 group 层指向同一个 target 时仍按 target conflict 报错
 
 #### remaps - 默认 link 目标重映射
 

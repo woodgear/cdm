@@ -51,6 +51,10 @@ func (l *Loader) Load(sourcePath string) (*types.Config, error) {
 		return nil, fmt.Errorf("failed to parse config file %s: trailing data after JSON object: %w", configPath, err)
 	}
 
+	if err := validateLinkSets(config.LinkSets); err != nil {
+		return nil, fmt.Errorf("failed to parse config file %s: %w", configPath, err)
+	}
+
 	return &config, nil
 }
 
@@ -115,7 +119,7 @@ func (l *Loader) loadRecursive(basePath, currentPath string) (map[string]*types.
 		if config.Version != "" || len(config.Remaps) > 0 ||
 			len(config.ExternalLinks) > 0 || len(config.CopyIfNotExist) > 0 ||
 			len(config.Copy) > 0 || len(config.Exclude) > 0 || len(config.LinkFolders) > 0 ||
-			len(config.Repos) > 0 || config.Hooks != nil {
+			len(config.LinkSets) > 0 || len(config.Repos) > 0 || config.Hooks != nil {
 			configs[subDirPath] = config
 		}
 
@@ -169,6 +173,7 @@ type rawConfig struct {
 	Copy             []types.PathMapping `json:"copy,omitempty"`
 	Exclude          []string            `json:"exclude,omitempty"`
 	LinkFolders      []string            `json:"linkFolders,omitempty"`
+	LinkSets         []types.LinkSet     `json:"linkSets,omitempty"`
 	Hooks            *types.Hooks        `json:"hooks,omitempty"`
 	Repos            []types.RepoConfig  `json:"repos,omitempty"`
 	PathMappings     []types.PathMapping `json:"pathMappings,omitempty"`
@@ -195,6 +200,7 @@ func migrateConfigFile(configPath string) error {
 		"copy":             true,
 		"exclude":          true,
 		"linkFolders":      true,
+		"linkSets":         true,
 		"hooks":            true,
 		"repos":            true,
 		"pathMappings":     true,
@@ -225,6 +231,7 @@ func migrateConfigFile(configPath string) error {
 		Copy:           append([]types.PathMapping{}, old.Copy...),
 		Exclude:        append([]string{}, old.Exclude...),
 		LinkFolders:    append([]string{}, old.LinkFolders...),
+		LinkSets:       append([]types.LinkSet{}, old.LinkSets...),
 		Hooks:          old.Hooks,
 		Repos:          append([]types.RepoConfig{}, old.Repos...),
 	}
